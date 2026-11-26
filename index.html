@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>芝公園の空を駆けるソリ VR</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9c8e8; font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
+  canvas { display: block; }
+  #ui { position: fixed; left: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 240px); z-index: 10; }
+  #logo { position: fixed; right: 0; top: 0; height: 56px; width: auto; display: block; z-index: 11; pointer-events: none; }
+  @media (max-width: 600px) { #logo { height: 40px; } #ui { max-width: calc(100% - 170px); } }
+  #ui button { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(0,0,0,.15);
+    background: rgba(255,255,255,.88); color: #1f2a37; cursor: pointer; }
+  #ui button.on { background: #c8372d; color: #fff; border-color: #c8372d; }
+  #ui button.shake { background: #f2c454; border-color: #d9a73a; }
+  #hint { position: fixed; left: 12px; bottom: 12px; font-size: 12px; color: #1f2a37; background: rgba(255,255,255,.75);
+    padding: 6px 10px; border-radius: 8px; z-index: 10; max-width: calc(100% - 200px); }
+  #driveHelp { position: fixed; left: 12px; bottom: 48px; font-size: 12px; line-height: 1.6; color: #fff; background: rgba(200,55,45,.9);
+    padding: 6px 10px; border-radius: 8px; z-index: 10; max-width: calc(100% - 200px); }
+  #pad { position: fixed; left: 12px; bottom: 110px; z-index: 12; text-align: center; user-select: none; }
+  #pad button { width: 52px; height: 44px; margin: 2px; font-size: 18px; border-radius: 10px; border: 1px solid rgba(0,0,0,.2);
+    background: rgba(255,255,255,.85); touch-action: none; }
+  #pad button[data-k="fast"] { font-size: 13px; }
+  #driveBtn.on { background: #c8372d; color: #fff; border-color: #c8372d; }
+  #gizmoHelp { position: fixed; right: 12px; bottom: 136px; font-size: 12px; line-height: 1.6; color: #1f2a37; background: rgba(255,255,255,.78);
+    padding: 6px 10px; border-radius: 8px; z-index: 10; pointer-events: none; text-align: right; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #a9c8e8; color: #1f2a37; font-size: 16px; z-index: 20; text-align: center; }
+  #loading small { display: block; margin-top: 8px; opacity: .75; font-size: 13px; }
+  #loading .pick { display: inline-block; padding: 10px 18px; border-radius: 999px; background: #c8372d; color: #fff; cursor: pointer; font-size: 15px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="loading"><div>モデルを読み込んでいます…<small id="prog">0%</small></div></div>
+<img id="logo" alt="一般社団法人 街と暮らし環境再生機構" src="data:image/jpeg;base64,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">
+<div id="ui">
+  <button data-mode="overview">全体を見る</button>
+  <button data-mode="tower">タワー横から見る</button>
+  <button data-mode="chase">追いかける</button>
+  <button data-mode="ride">ソリに乗る</button>
+  <button id="shakeBtn" class="shake">手綱を振る</button>
+  <button id="driveBtn">自分で操縦する</button>
+</div>
+<div id="hint">VRでは下の「ENTER VR」から入り、トリガーで視点切り替え、グリップで操縦の開始・終了、スティックで操縦します。</div>
+<div id="driveHelp" hidden>操縦中：← → / A D 旋回　↑ ↓ / W S 上昇・下降　Shift 加速　Space 手綱<br>建物の手前では自動で上昇します</div>
+<div id="pad" hidden>
+  <button data-k="up">▲</button><br>
+  <button data-k="left">◀</button><button data-k="fast">加速</button><button data-k="right">▶</button><br>
+  <button data-k="down">▼</button>
+</div>
+<div id="gizmoHelp">ドラッグ：回転<br>ホイール・2本指：ズーム<br>右ドラッグ：移動（全体のみ）<br>軸の球をクリック：その方向から見る</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { ViewHelper } from 'three/addons/helpers/ViewHelper.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+// Gentilis Bold (serif font from the three.js examples), reduced to the letters used below
+const FONT_JSON = {"glyphs":{"M":{"x_min":35.953125,"x_max":1125.84375,"ha":1176,"o":"m 1107 805 q 1067 800 1090 805 q 1020 786 1045 795 l 1027 90 q 1052 70 1027 82 q 1125 49 1077 59 l 1125 0 l 771 0 l 771 49 q 844 70 817 59 q 871 90 871 81 l 866 642 l 578 0 l 514 0 l 232 641 l 227 90 q 249 70 227 82 q 320 49 271 59 l 320 0 l 35 0 l 35 49 q 105 70 82 59 q 128 90 128 81 l 135 781 q 87 800 111 795 q 42 805 62 805 l 42 855 l 277 855 q 289 852 284 855 q 300 844 295 850 q 311 827 305 838 q 325 798 317 816 l 575 231 l 829 798 q 844 829 838 818 q 855 846 850 840 q 866 853 861 852 q 877 855 871 855 l 1107 855 l 1107 805 "},"a":{"x_min":44,"x_max":688.765625,"ha":694,"o":"m 279 98 q 306 101 291 98 q 337 112 320 104 q 375 133 354 120 q 422 169 396 147 l 422 319 q 353 306 381 312 q 306 292 325 299 q 275 278 287 286 q 255 262 264 271 q 226 224 237 244 q 216 175 216 204 q 222 137 216 152 q 238 113 228 122 q 259 101 248 105 q 279 98 270 98 m 688 76 q 629 39 660 56 q 571 8 598 21 q 520 -12 543 -5 q 486 -20 498 -20 q 443 8 460 -20 q 423 87 426 37 q 361 36 392 57 q 301 3 330 15 q 246 -14 273 -9 q 198 -20 220 -20 q 142 -10 170 -20 q 93 18 115 0 q 57 67 71 38 q 44 136 44 97 q 60 214 44 182 q 102 272 77 247 q 139 303 118 288 q 196 333 161 318 q 286 360 232 347 q 422 386 340 373 l 422 466 q 417 505 422 487 q 403 535 413 523 q 376 555 393 548 q 333 563 359 563 q 301 556 317 563 q 272 539 285 550 q 253 512 260 528 q 248 476 246 496 q 237 466 249 472 q 208 453 226 459 q 169 440 190 447 q 128 429 148 434 q 93 422 108 425 q 72 421 77 420 l 57 458 q 109 534 74 499 q 190 595 143 569 q 292 636 237 621 q 404 651 348 651 q 485 638 451 651 q 541 604 519 626 q 574 552 563 582 q 585 488 585 522 l 585 161 q 592 121 585 133 q 612 109 599 109 q 621 109 616 109 q 634 112 627 110 q 650 118 641 114 q 673 127 660 121 l 688 76 "},"y":{"x_min":-42.046875,"x_max":696.53125,"ha":705,"o":"m 696 581 q 663 572 676 576 q 642 563 650 568 q 629 551 634 558 q 621 535 625 545 l 395 -50 q 332 -178 366 -125 q 260 -266 298 -232 q 181 -317 222 -301 q 96 -334 139 -334 q 45 -329 70 -334 q 1 -317 20 -324 q -30 -302 -18 -310 q -42 -287 -42 -293 q -30 -264 -42 -281 q -3 -227 -18 -247 q 29 -190 12 -207 q 57 -165 46 -172 q 125 -192 91 -187 q 185 -188 160 -197 q 239 -149 210 -179 q 291 -62 267 -120 l 311 -15 l 84 535 q 59 563 76 553 q 8 581 42 574 l 8 631 l 316 631 l 316 581 q 275 574 289 578 q 255 565 261 570 q 249 553 248 560 q 255 535 250 546 l 394 194 l 527 535 q 532 552 531 545 q 528 564 533 559 q 510 573 523 569 q 474 581 497 577 l 474 631 l 696 631 l 696 581 "},"X":{"x_min":16.28125,"x_max":859.3125,"ha":875,"o":"m 497 0 l 497 50 q 545 57 526 52 q 571 67 563 61 q 578 83 579 74 q 568 106 577 93 l 408 339 l 254 106 q 241 82 244 92 q 246 65 239 72 q 271 55 253 59 q 321 50 290 52 l 321 0 l 16 0 l 16 50 q 90 66 60 53 q 139 106 121 79 l 349 426 l 128 748 q 109 772 118 762 q 87 788 99 781 q 60 797 75 794 q 23 805 45 801 l 23 855 l 389 855 l 389 805 q 314 788 332 799 q 317 748 297 777 l 457 542 l 587 748 q 598 773 596 763 q 592 789 600 783 q 567 799 585 796 q 518 805 549 802 l 518 855 l 826 855 l 826 805 q 782 798 801 802 q 748 787 763 794 q 721 771 733 781 q 701 748 710 762 l 516 458 l 756 106 q 776 82 767 92 q 798 66 786 73 q 824 56 809 60 q 859 50 839 52 l 859 0 l 497 0 "},"m":{"x_min":32.484375,"x_max":1157.625,"ha":1173,"o":"m 820 0 l 820 49 q 860 61 844 55 q 884 72 875 67 q 895 81 892 77 q 899 90 899 86 l 899 408 q 894 475 899 449 q 881 512 890 500 q 859 529 873 525 q 827 534 846 534 q 758 512 798 534 q 674 449 718 491 l 674 90 q 677 81 674 86 q 689 72 680 77 q 716 62 699 67 q 759 49 733 56 l 759 0 l 431 0 l 431 49 q 471 61 456 55 q 495 72 487 67 q 507 81 504 77 q 511 90 511 86 l 511 408 q 507 475 511 449 q 496 512 504 500 q 476 529 488 525 q 444 534 463 534 q 374 513 413 534 q 285 449 335 493 l 285 90 q 305 69 285 80 q 369 49 325 58 l 369 0 l 32 0 l 32 49 q 99 70 77 61 q 122 90 122 79 l 122 467 q 120 509 122 494 q 110 534 118 525 q 83 546 101 542 q 32 554 65 550 l 32 602 q 96 610 67 606 q 150 621 124 615 q 198 635 175 627 q 246 651 221 642 l 274 622 l 282 538 q 352 593 320 571 q 413 628 384 615 q 467 645 441 640 q 517 651 493 651 q 575 642 550 651 q 618 620 600 634 q 646 588 635 606 q 661 547 657 569 l 663 538 q 734 593 701 571 q 795 627 766 614 q 850 645 824 640 q 901 651 876 651 q 962 641 933 651 q 1014 612 992 632 q 1049 558 1036 591 q 1062 477 1062 524 l 1062 90 q 1083 72 1062 81 q 1157 49 1104 63 l 1157 0 l 820 0 "},"e":{"x_min":44,"x_max":628,"ha":672,"o":"m 346 570 q 291 557 314 570 q 252 522 268 545 q 227 466 236 499 q 214 393 218 433 l 440 393 q 460 398 455 393 q 466 417 466 403 q 460 464 466 437 q 441 513 455 490 q 404 553 427 537 q 346 570 381 570 m 628 372 q 610 357 621 365 q 585 342 598 349 q 557 327 571 334 q 532 317 543 321 l 212 317 q 225 227 213 268 q 258 156 237 186 q 311 110 280 127 q 382 94 342 94 q 423 96 403 94 q 466 107 443 98 q 519 132 490 116 q 588 176 548 148 q 598 167 592 174 q 609 154 604 161 q 618 141 614 147 q 624 132 622 135 q 539 55 577 85 q 468 8 502 25 q 400 -13 434 -7 q 325 -20 366 -20 q 216 3 267 -20 q 127 68 165 26 q 66 169 88 110 q 44 299 44 228 q 78 464 44 392 q 183 587 113 536 q 223 612 201 600 q 269 632 245 623 q 319 645 293 640 q 370 651 345 651 q 485 627 437 651 q 565 566 534 604 q 612 477 597 528 q 628 372 628 427 "},"!":{"x_min":101,"x_max":323,"ha":429,"o":"m 323 89 q 313 40 323 62 q 286 3 303 18 q 246 -19 269 -11 q 199 -27 224 -27 q 161 -21 178 -27 q 130 -5 143 -16 q 108 22 116 5 q 101 64 101 40 q 111 113 101 91 q 138 149 121 134 q 178 172 155 164 q 225 181 200 181 q 261 175 243 181 q 292 158 279 170 q 314 130 306 147 q 323 89 323 113 m 255 279 q 222 264 242 270 q 185 253 202 258 l 165 267 l 113 928 q 150 947 128 936 q 195 969 172 958 q 240 989 219 980 q 275 1004 261 999 l 309 982 l 255 279 "},"s":{"x_min":52.03125,"x_max":530,"ha":582,"o":"m 530 192 q 515 109 530 144 q 477 51 500 75 q 424 13 454 28 q 365 -7 395 0 q 308 -17 335 -15 q 260 -20 280 -20 q 213 -16 239 -20 q 161 -7 188 -13 q 109 7 135 -1 q 61 29 83 17 q 53 53 56 31 q 52 105 51 75 q 55 169 52 136 q 66 227 58 202 l 120 220 q 143 155 127 184 q 180 105 158 126 q 228 74 202 85 q 284 63 255 63 q 357 80 333 63 q 381 138 381 98 q 367 187 381 166 q 330 227 353 209 q 278 262 307 246 q 218 294 249 277 q 161 325 189 308 q 110 364 133 343 q 74 411 88 385 q 60 469 60 437 q 80 545 60 511 q 135 602 101 579 q 212 638 169 625 q 301 651 255 651 q 360 647 331 651 q 417 636 390 643 q 467 620 444 630 q 506 598 490 611 q 507 576 510 595 q 498 532 505 556 q 483 485 492 508 q 466 451 474 462 l 419 457 q 371 548 402 516 q 294 580 339 580 q 231 561 253 580 q 209 514 209 542 q 219 475 209 492 q 250 443 230 458 q 299 413 270 428 q 364 379 328 398 q 423 347 393 364 q 476 308 452 330 q 515 258 500 286 q 530 192 530 230 "}," ":{"x_min":0,"x_max":0,"ha":346},"r":{"x_min":32.5625,"x_max":597.515625,"ha":617,"o":"m 593 621 q 597 604 597 618 q 594 568 597 589 q 585 521 591 547 q 574 471 580 496 q 561 426 568 447 q 549 393 554 405 l 499 393 q 491 444 497 420 q 476 487 485 469 q 454 515 467 504 q 424 526 440 526 q 395 520 411 526 q 361 501 379 515 q 324 459 343 486 q 284 387 305 432 l 284 90 q 313 69 284 80 q 404 49 341 59 l 404 0 l 32 0 l 32 49 q 122 90 122 69 l 122 450 q 120 487 122 472 q 117 512 119 503 q 112 527 115 522 q 106 536 109 533 q 96 544 101 541 q 83 549 91 547 q 63 552 75 551 q 32 554 51 553 l 32 602 q 97 612 69 607 q 148 622 124 617 q 194 634 172 627 q 246 651 217 641 l 274 622 l 283 524 q 324 573 301 550 q 374 614 347 596 q 428 641 400 631 q 486 651 457 651 q 540 643 512 651 q 593 621 568 635 "}},"cssFontWeight":"bold","ascender":1214,"underlinePosition":-250,"cssFontStyle":"normal","boundingBox":{"yMin":-497,"xMin":-698.5625,"yMax":1496.453125,"xMax":1453},"resolution":1000,"original_font_information":{"postscript_name":"Gentilis-Bold","version_string":"Version 1.100","vendor_url":"http://scripts.sil.org/","full_font_name":"Gentilis Bold","font_family_name":"Gentilis","copyright":"Copyright (c) SIL International, 2003-2008.","description":"","trademark":"Gentium is a trademark of SIL International.","designer":"J. Victor Gaultney and Annie Olsen","designer_url":"http://www.sil.org/~gaultney","unique_font_identifier":"SIL International:Gentilis Bold:2-3-108","license_url":"http://scripts.sil.org/OFL","license_description":"Copyright (c) 2003-2008, SIL International (http://www.sil.org/) with Reserved Font Names \"Gentium\" and \"SIL\".\r\n\r\nThis Font Software is licensed under the SIL Open Font License, Version 1.1. This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL\r\n\r\n\r\n-----------------------------------------------------------\r\nSIL OPEN FONT LICENSE Version 1.1 - 26 February 2007\r\n-----------------------------------------------------------\r\n\r\nPREAMBLE\r\nThe goals of the Open Font License (OFL) are to stimulate worldwide development of collaborative font projects, to support the font creation efforts of academic and linguistic communities, and to provide a free and open framework in which fonts may be shared and improved in partnership with others.\r\n\r\nThe OFL allows the licensed fonts to be used, studied, modified and redistributed freely as long as they are not sold by themselves. The fonts, including any derivative works, can be bundled, embedded, redistributed and/or sold with any software provided that any reserved names are not used by derivative works. The fonts and derivatives, however, cannot be released under any other type of license. The requirement for fonts to remain under this license does not apply to any document created using the fonts or their derivatives.\r\n\r\nDEFINITIONS\r\n\"Font Software\" refers to the set of files released by the Copyright Holder(s) under this license and clearly marked as such. This may include source files, build scripts and documentation.\r\n\r\n\"Reserved Font Name\" refers to any names specified as such after the copyright statement(s).\r\n\r\n\"Original Version\" refers to the collection of Font Software components as distributed by the Copyright Holder(s).\r\n\r\n\"Modified Version\" refers to any derivative made by adding to, deleting, or substituting -- in part or in whole -- any of the components of the Original Version, by changing formats or by porting the Font Software to a new environment.\r\n\r\n\"Author\" refers to any designer, engineer, programmer, technical writer or other person who contributed to the Font Software.\r\n\r\nPERMISSION & CONDITIONS\r\nPermission is hereby granted, free of charge, to any person obtaining a copy of the Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font Software, subject to the following conditions:\r\n\r\n1) Neither the Font Software nor any of its individual components, in Original or Modified Versions, may be sold by itself.\r\n\r\n2) Original or Modified Versions of the Font Software may be bundled, redistributed and/or sold with any software, provided that each copy contains the above copyright notice and this license. These can be included either as stand-alone text files, human-readable headers or in the appropriate machine-readable metadata fields within text or binary files as long as those fields can be easily viewed by the user.\r\n\r\n3) No Modified Version of the Font Software may use the Reserved Font Name(s) unless explicit written permission is granted by the corresponding Copyright Holder. This restriction only applies to the primary font name as presented to the users.\r\n\r\n4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font Software shall not be used to promote, endorse or advertise any Modified Version, except to acknowledge the contribution(s) of the Copyright Holder(s) and the Author(s) or with their explicit written permission.\r\n\r\n5) The Font Software, modified or unmodified, in part or in whole, must be distributed entirely under this license, and must not be distributed under any other license. The requirement for fonts to remain under this license does not apply to any document created using the Font Software.\r\n\r\nTERMINATION\r\nThis license becomes null and void if any of the above conditions are not met.\r\n\r\nDISCLAIMER\r\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.","manufacturer_name":"SIL International","font_sub_family_name":"Bold"},"descender":-394,"familyName":"Gentilis","lineHeight":1607,"underlineThickness":100};
+
+// ---------------- settings ----------------
+const S = 10;             // size of the sleigh set in the city (model units -> metres); 15 = about 100 m long
+const CELL = 8;           // height-map cell size (m)
+const CLEAR_H = 40;       // horizontal clearance from buildings (m)
+const CLEAR_V = 30;       // vertical clearance above roofs (m)
+const BASE_SPEED = 42;    // m/s
+const TEXT_GAP = 1.3 * S;          // gap between the man's head and the text (m)
+const TEXT_HALF = 6.5 * S;         // half the text length (m)
+const TEXT_BOTTOM = 2.25 * S + TEXT_GAP - 0.25 * S;   // lowest point of the text above the flight line (m)
+
+// ---------------- renderer / scene ----------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+try { document.body.appendChild(VRButton.createButton(renderer)); } catch (e) { /* no WebXR */ }
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa9c8e8);
+scene.fog = new THREE.Fog(0xbcd3ea, 600, 3200);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 9000);
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+scene.add(new THREE.HemisphereLight(0xeef5ff, 0x8d9284, 2.2));
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.0); sun.position.set(500, 900, 350); scene.add(sun);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+// 3D controller in the bottom-right corner (click an axis ball to look from that side)
+const helperCam = new THREE.Object3D();          // mirrors the camera's world pose, so it also works while riding
+const viewHelper = new ViewHelper(helperCam, renderer.domElement);
+viewHelper.setLabels('X', 'Y', 'Z');
+viewHelper.center = controls.target;
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---------------- loading ----------------
+const PARTS = { shiba_koen_plateau: 4, sleigh_reindeer_man: 2 };
+const progEl = document.getElementById('prog');
+let done = 0; const total = PARTS.shiba_koen_plateau + PARTS.sleigh_reindeer_man;
+const loader = new GLTFLoader();
+const draco = new DRACOLoader();
+draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+loader.setDRACOLoader(draco);
+async function loadModel(name) {
+  let buf = null;
+  try { const r = await fetch(name + '.glb'); if (r.ok) buf = await r.arrayBuffer(); } catch (e) { /* fall back to the packed copy */ }
+  if (!buf) {
+    const chunks = await Promise.all(Array.from({ length: PARTS[name] }, (_, i) =>
+      import('./models/' + name + '_' + i + '.js').then((m) => { done++; progEl.textContent = Math.round(100 * done / total) + '%'; return m.default; })));
+    const bin = atob(chunks.join('')), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    buf = u8.buffer;
+  }
+  return new Promise((res, rej) => loader.parse(buf, '', res, rej));
+}
+const parseGLB = (buf) => new Promise((res, rej) => loader.parse(buf, '', res, rej));
+function pickFiles(msg) {
+  const box = document.getElementById('loading');
+  box.innerHTML = '<div>' + msg + '<br><br><label class="pick">GLBファイルを選ぶ<input type="file" accept=".glb" multiple hidden></label>' +
+    '<small id="pickmsg">shiba_koen_plateau.glb と sleigh_reindeer_man.glb の2つを同時に選ぶか、この画面にドラッグしてください</small></div>';
+  return new Promise((resolve) => {
+    const got = {};
+    const take = async (files) => {
+      const list = Array.from(files);
+      for (const f of list) {
+        const n = f.name.toLowerCase();
+        if (n.includes('plateau') || n.includes('shiba')) got.city = f;
+        else if (n.includes('sleigh') || n.includes('reindeer')) got.rig = f;
+      }
+      if ((!got.city || !got.rig) && list.length === 2) { list.sort((a, b) => b.size - a.size); got.city = list[0]; got.rig = list[1]; }
+      if (got.city && got.rig) { box.innerHTML = '<div>モデルを読み込んでいます…</div>'; resolve({ city: await got.city.arrayBuffer(), rig: await got.rig.arrayBuffer() }); }
+      else document.getElementById('pickmsg').textContent = 'あと1つ：' + (got.city ? 'sleigh_reindeer_man.glb' : 'shiba_koen_plateau.glb') + ' を選んでください';
+    };
+    box.querySelector('input').addEventListener('change', (e) => take(e.target.files));
+    box.addEventListener('dragover', (e) => e.preventDefault());
+    box.addEventListener('drop', (e) => { e.preventDefault(); take(e.dataTransfer.files); });
+  });
+}
+let city, rigModel;
+try {
+  [city, rigModel] = await Promise.all([loadModel('shiba_koen_plateau'), loadModel('sleigh_reindeer_man')]);
+} catch (e) {
+  const got = await pickFiles(location.protocol === 'file:'
+    ? 'パソコン上のファイルを直接開いているため、モデルを自動では読み込めません。'
+    : 'モデルを自動で読み込めませんでした。');
+  try { [city, rigModel] = await Promise.all([parseGLB(got.city), parseGLB(got.rig)]); }
+  catch (e2) { document.getElementById('loading').innerHTML = '<div>選んだファイルを読み込めませんでした。<small>' + e2 + '</small></div>'; throw e2; }
+}
+
+// sRGB -> linear for the colours stored in the files
+function linearizeColors(geom) {
+  const c = geom.getAttribute('color'); if (!c) return;
+  const out = new Float32Array(c.count * 3), tmp = new THREE.Color();
+  for (let i = 0; i < c.count; i++) { tmp.setRGB(c.getX(i), c.getY(i), c.getZ(i)).convertSRGBToLinear(); out[3 * i] = tmp.r; out[3 * i + 1] = tmp.g; out[3 * i + 2] = tmp.b; }
+  geom.setAttribute('color', new THREE.BufferAttribute(out, 3));
+}
+city.scene.traverse((o) => {
+  if (!o.isMesh) return;
+  linearizeColors(o.geometry);
+  const flat = (o.name === 'ground' || o.name === 'roads');
+  o.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: flat ? THREE.FrontSide : THREE.DoubleSide });
+  if (o.name === 'roads') { o.material.polygonOffset = true; o.material.polygonOffsetFactor = -2; o.material.polygonOffsetUnits = -2; }
+});
+scene.add(city.scene);
+
+// ---------------- height map of the buildings ----------------
+const ground = city.scene.getObjectByName('ground');
+ground.geometry.computeBoundingBox();
+const GB = ground.geometry.boundingBox;
+const NX = Math.ceil((GB.max.x - GB.min.x) / CELL), NZ = Math.ceil((GB.max.z - GB.min.z) / CELL);
+let HM = new Float32Array(NX * NZ);
+let RAW_B = null;   // buildings only (Tokyo Tower is slender up high, the text clears it)
+for (const name of ['buildings', 'tokyo_tower']) {
+  if (name === 'tokyo_tower') RAW_B = HM.slice();
+  const m = city.scene.getObjectByName(name); if (!m) continue;
+  const p = m.geometry.getAttribute('position'), idx = m.geometry.index;
+  const nT = idx ? idx.count / 3 : p.count / 3;
+  for (let t = 0; t < nT; t++) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y1 = -1e9;
+    for (let k = 0; k < 3; k++) {
+      const v = idx ? idx.getX(3 * t + k) : 3 * t + k;
+      const x = p.getX(v), y = p.getY(v), z = p.getZ(v);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; if (y > y1) y1 = y;
+    }
+    const i0 = Math.max(0, Math.floor((x0 - GB.min.x) / CELL)), i1 = Math.min(NX - 1, Math.floor((x1 - GB.min.x) / CELL));
+    const j0 = Math.max(0, Math.floor((z0 - GB.min.z) / CELL)), j1 = Math.min(NZ - 1, Math.floor((z1 - GB.min.z) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const q = j * NX + i; if (y1 > HM[q]) HM[q] = y1; }
+  }
+}
+const RAW = HM;
+function dilate(src, metres) {
+  const r = Math.ceil(metres / CELL), tmp = new Float32Array(NX * NZ), out = new Float32Array(NX * NZ);
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { let m = 0; for (let d = -r; d <= r; d++) { const ii = i + d; if (ii >= 0 && ii < NX) m = Math.max(m, src[j * NX + ii]); } tmp[j * NX + i] = m; }
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { let m = 0; for (let d = -r; d <= r; d++) { const jj = j + d; if (jj >= 0 && jj < NZ) m = Math.max(m, tmp[jj * NX + i]); } out[j * NX + i] = m; }
+  return out;
+}
+HM = dilate(RAW, CLEAR_H);
+const HMT = dilate(RAW_B || RAW, TEXT_HALF + 15);
+const HMS = dilate(RAW, 12);                       // tight map: the hard floor while steering by hand
+const hAt = (x, z) => {
+  const i = Math.floor((x - GB.min.x) / CELL), j = Math.floor((z - GB.min.z) / CELL);
+  if (i < 0 || j < 0 || i >= NX || j >= NZ) return 0;
+  return HM[j * NX + i];
+};
+const hTightAt = (x, z) => {
+  const i = Math.floor((x - GB.min.x) / CELL), j = Math.floor((z - GB.min.z) / CELL);
+  if (i < 0 || j < 0 || i >= NX || j >= NZ) return 0;
+  return HMS[j * NX + i];
+};
+const hTextAt = (x, z) => {
+  const i = Math.floor((x - GB.min.x) / CELL), j = Math.floor((z - GB.min.z) / CELL);
+  if (i < 0 || j < 0 || i >= NX || j >= NZ) return 0;
+  return HMT[j * NX + i];
+};
+
+// ---------------- flight path (closed loop that never hits a building) ----------------
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const AREA = { x0: GB.min.x + 110, x1: GB.max.x - 110, z0: GB.min.z + 110, z1: GB.max.z - 110 };
+function legMax(a, b) { let m = 0; const n = Math.ceil(a.distanceTo(b) / CELL); for (let k = 0; k <= n; k++) { const t = k / n; m = Math.max(m, hAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)); } return m; }
+function buildPath(seed) {
+  const r = mulberry(seed), pts = [];
+  const N = 15, orbitAt = Math.floor(r() * N);
+  for (let i = 0; i < N; i++) {
+    if (i === orbitAt) {                         // a swing around Tokyo Tower
+      const a0 = r() * Math.PI * 2, dir = r() < 0.5 ? 1 : -1;
+      for (let k = 0; k < 5; k++) { const a = a0 + dir * k * Math.PI / 3; pts.push(new THREE.Vector3(215 * Math.cos(a), 140 + 12 * k, 215 * Math.sin(a))); }
+      continue;
+    }
+    let best = null;
+    for (let tries = 0; tries < 40; tries++) {
+      const c = new THREE.Vector3(AREA.x0 + r() * (AREA.x1 - AREA.x0), 35 + r() * 120, AREA.z0 + r() * (AREA.z1 - AREA.z0));
+      const prev = pts[pts.length - 1];
+      if (prev && (prev.distanceTo(c) < 260 || legMax(prev, c) > 170)) continue;
+      if (hAt(c.x, c.z) > 150) continue;
+      best = c; break;
+    }
+    if (best) pts.push(best);
+  }
+  if (pts.length < 8) return null;
+  const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+  const L = curve.getLength(), n = Math.ceil(L / 2);
+  const P = curve.getSpacedPoints(n); P.pop();
+  const m = P.length, ds = L / m;
+  const req = new Float32Array(m), tgt = new Float32Array(m);
+  for (let i = 0; i < m; i++) { req[i] = Math.max(hAt(P[i].x, P[i].z) + CLEAR_V, hTextAt(P[i].x, P[i].z) - TEXT_BOTTOM + 15); tgt[i] = P[i].y; }
+  // slope-limited envelope over the roofs (climb before an obstacle, not into it)
+  const env = Float32Array.from(req), slope = 0.55 * ds;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < 2 * m; i++) { const a = i % m, b = (i + m - 1) % m; env[a] = Math.max(env[a], env[b] - slope); }
+    for (let i = 2 * m; i > 0; i--) { const a = i % m, b = (i + 1) % m; env[a] = Math.max(env[a], env[b] - slope); }
+  }
+  let maxEnv = 0; for (let i = 0; i < m; i++) maxEnv = Math.max(maxEnv, env[i]);
+  if (maxEnv > 300) return null;
+  const smooth = (arr, w) => { const o = new Float32Array(m); let s = 0; for (let k = -w; k <= w; k++) s += arr[(k + m) % m]; for (let i = 0; i < m; i++) { o[i] = s / (2 * w + 1); s += arr[(i + w + 1) % m] - arr[(i - w + m) % m]; } return o; };
+  let y = smooth(smooth(tgt, 60), 60);
+  for (let i = 0; i < m; i++) y[i] = Math.max(y[i], env[i]);
+  y = smooth(y, 12); for (let i = 0; i < m; i++) y[i] = Math.max(y[i], env[i]);
+  for (let i = 0; i < m; i++) P[i].y = y[i];
+  // the floating text must not sweep through Tokyo Tower (its axis is at the origin)
+  for (let i = 0; i < m; i++) if (Math.hypot(P[i].x, P[i].z) < TEXT_HALF + 30 && P[i].y + TEXT_BOTTOM < 345) return null;
+  // headings, pitch and signed curvature for each sample
+  const yaw = new Float32Array(m), pitch = new Float32Array(m), turn = new Float32Array(m);
+  for (let i = 0; i < m; i++) {
+    const a = P[(i - 4 + m) % m], b = P[(i + 4) % m];
+    yaw[i] = Math.atan2(b.x - a.x, b.z - a.z);
+    const h = Math.hypot(b.x - a.x, b.z - a.z); pitch[i] = -Math.atan2(b.y - a.y, h);
+  }
+  for (let i = 0; i < m; i++) { let d = yaw[(i + 10) % m] - yaw[(i - 10 + m) % m]; d = Math.atan2(Math.sin(d), Math.cos(d)); turn[i] = d / (20 * ds); }
+  return { P, yaw, pitch: smooth(pitch, 8), turn: smooth(turn, 10), L, m, ds, maxEnv };
+}
+let path = null;
+for (let seed = 7; !path && seed < 400; seed++) path = buildPath(seed);
+if (!path) { document.getElementById('loading').innerHTML = '<div>飛行コースを作れませんでした。</div>'; throw new Error('no path'); }
+const lerpAng = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+function sample(s) {
+  const f = (((s / path.ds) % path.m) + path.m) % path.m, i0 = Math.floor(f), i1 = (i0 + 1) % path.m, t = f - i0;
+  return {
+    pos: path.P[i0].clone().lerp(path.P[i1], t),
+    yaw: lerpAng(path.yaw[i0], path.yaw[i1], t),
+    pitch: path.pitch[i0] + (path.pitch[i1] - path.pitch[i0]) * t,
+    turn: path.turn[i0] + (path.turn[i1] - path.turn[i0]) * t,
+  };
+}
+
+// ---------------- reindeer & sleigh rig ----------------
+const byName = {};
+rigModel.scene.traverse((o) => { if (o.isMesh) { byName[o.name] = o; o.material.color.convertSRGBToLinear(); } });
+const RP = new THREE.Vector3(0, 1.17, 1.95);   // reindeer group origin (body centre, model coords)
+const SP = new THREE.Vector3(0, 0, -1.55);     // sleigh group origin (bottom of the runners)
+const reindeer = new THREE.Group(), sleigh = new THREE.Group();
+reindeer.scale.setScalar(S); sleigh.scale.setScalar(S);
+scene.add(reindeer, sleigh);
+for (const [name, m] of Object.entries(byName)) {
+  if (name === 'reins' || name === 'reindeer_hooves') { m.visible = false; continue; }
+  const g = name.startsWith('reindeer') ? reindeer : sleigh;
+  g.add(m); m.position.copy(g === reindeer ? RP : SP).negate();
+}
+function pivot(group, origin, at, names) {
+  const pv = new THREE.Group(); pv.position.copy(at).sub(origin); group.add(pv);
+  for (const n of names) { const m = byName[n]; if (!m) continue; pv.add(m); m.position.copy(at).negate(); }
+  return pv;
+}
+const hoofMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0x704a32).convertSRGBToLinear() });
+const legs = [];
+for (const [name, hip, knee, hoof, phase] of [
+  ['reindeer_leg_front_left',  [0.15, 1.04, 2.32],  [0.15, 0.88, 2.78],  [0.15, 0.76, 3.10],  0.0],
+  ['reindeer_leg_front_right', [-0.15, 1.04, 2.32], [-0.15, 0.88, 2.70], [-0.15, 0.76, 3.02], 0.35],
+  ['reindeer_leg_back_left',   [0.17, 1.07, 1.58],  [0.17, 0.86, 1.30],  [0.17, 0.64, 0.96],  Math.PI],
+  ['reindeer_leg_back_right',  [-0.17, 1.07, 1.58], [-0.17, 0.86, 1.36], [-0.17, 0.64, 1.02], Math.PI + 0.35],
+]) {
+  const H = new THREE.Vector3(...hip), K = new THREE.Vector3(...knee), F = new THREE.Vector3(...hoof);
+  const pv = pivot(reindeer, RP, H, [name]);
+  const dir = F.clone().sub(K).normalize();
+  const hm = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.068, 0.09, 14), hoofMat);
+  hm.position.copy(F).addScaledVector(dir, 0.045).sub(H);
+  hm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  pv.add(hm);
+  legs.push({ pv, phase, front: name.includes('front') });
+}
+const head = pivot(reindeer, RP, new THREE.Vector3(0, 1.74, 2.60), ['reindeer_head', 'reindeer_nose', 'reindeer_eyes', 'reindeer_eyes_shine', 'reindeer_ears', 'reindeer_antlers']);
+const tail = pivot(reindeer, RP, new THREE.Vector3(0, 1.30, 1.40), ['reindeer_tail']);
+const armL = pivot(sleigh, SP, new THREE.Vector3(0.262, 1.52, -2.22), ['man__arm_left', 'man__cuff_left', 'man__hand_left']);
+const armR = pivot(sleigh, SP, new THREE.Vector3(-0.262, 1.52, -2.22), ['man__arm_right', 'man__cuff_right', 'man__hand_right']);
+const handL = new THREE.Vector3(0.29, 1.25, -1.655).sub(new THREE.Vector3(0.262, 1.52, -2.22));
+const handR = new THREE.Vector3(-0.29, 1.25, -1.655).sub(new THREE.Vector3(-0.262, 1.52, -2.22));
+const harnL = new THREE.Vector3(0.31, 1.19, 1.70).sub(RP), harnR = new THREE.Vector3(-0.31, 1.19, 1.70).sub(RP);
+const GAP = (RP.z - SP.z) * S;
+
+// reins, rebuilt every frame
+const reinMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(0x2c2424).convertSRGBToLinear() });
+const reins = [new THREE.Mesh(new THREE.BufferGeometry(), reinMat), new THREE.Mesh(new THREE.BufferGeometry(), reinMat)];
+reins.forEach((r) => { r.frustumCulled = false; scene.add(r); });
+function updateRein(mesh, a, b, wave, time) {
+  const pts = [], up = new THREE.Vector3(0, 1, 0), d = a.distanceTo(b);
+  for (let k = 0; k <= 10; k++) {
+    const t = k / 10, p = a.clone().lerp(b, t);
+    p.addScaledVector(up, -Math.sin(Math.PI * t) * (0.08 * d) + wave * Math.sin(Math.PI * t) * Math.sin(time * 22 - t * 9) * 0.47 * S);
+    pts.push(p);
+  }
+  mesh.geometry.dispose();
+  mesh.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.025 * S, 5, false);
+}
+
+// ---------------- "Merry Xmas!" floating above the man ----------------
+const TEXT = 'Merry Xmas!';
+const textGeo = new TextGeometry(TEXT, { font: new FontLoader().parse(FONT_JSON), size: 10, depth: 2.4, curveSegments: 8, bevelEnabled: true, bevelThickness: 0.6, bevelSize: 0.4, bevelSegments: 3 });
+textGeo.computeBoundingBox(); textGeo.center();
+const textW = textGeo.boundingBox.max.x - textGeo.boundingBox.min.x;
+const merry = new THREE.Mesh(textGeo, new THREE.MeshStandardMaterial({ color: new THREE.Color(0xd41f2b).convertSRGBToLinear(), roughness: 0.35, metalness: 0.1, emissive: new THREE.Color(0x3a0004) }));
+merry.scale.setScalar(13 * S / textW);             // twice the length of the reindeer + sleigh
+scene.add(merry);
+const HEAD = new THREE.Vector3(0, 2.25, -2.22);    // top of the man's head (model coords)
+let merryYaw = 0;
+
+// ---------------- snow ----------------
+const FLAKES = 3500, BOX = 260;
+const snowGeo = new THREE.BufferGeometry(), snowPos = new Float32Array(FLAKES * 3), snowVel = new Float32Array(FLAKES);
+for (let i = 0; i < FLAKES; i++) { snowPos[3 * i] = (Math.random() - 0.5) * BOX; snowPos[3 * i + 1] = (Math.random() - 0.5) * BOX; snowPos[3 * i + 2] = (Math.random() - 0.5) * BOX; snowVel[i] = 2 + Math.random() * 3; }
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const dot = document.createElement('canvas'); dot.width = dot.height = 32;
+{ const g = dot.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); }
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ size: 1.1, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false }));
+snow.frustumCulled = false; scene.add(snow);
+
+// ---------------- viewing modes ----------------
+const platform = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.2, 40), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
+scene.add(platform); platform.visible = false;
+const TOWER_SPOT = new THREE.Vector3(0, 210, 300);
+const MODES = ['overview', 'tower', 'chase', 'ride'];
+let mode = 'overview';
+function applyMode(m) {
+  mode = m; first = true; viewHelper.animating = false;
+  document.querySelectorAll('#ui button[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); rig.scale.setScalar(1);
+  camera.position.set(0, 1.6, 0); camera.rotation.set(0, 0, 0);
+  platform.visible = (m === 'tower');
+  controls.enabled = false;
+  if (m === 'overview') {
+    if (renderer.xr.isPresenting) { rig.position.set(-150, 0, 1150); rig.scale.setScalar(150); }
+    else { camera.position.set(750, 560, 1150); controls.target.set(-120, 60, 0); controls.enabled = true; controls.enableZoom = true; controls.enablePan = true; controls.update(); }
+  } else if (m === 'tower') {
+    rig.position.copy(TOWER_SPOT); platform.position.copy(TOWER_SPOT).add(new THREE.Vector3(0, -0.1, 0));
+  }
+  look.yaw = 0; look.pitch = 0; look.dist = 170; camera.fov = 60; camera.updateProjectionMatrix();
+}
+const look = { yaw: 0, pitch: 0, dist: 170 };
+const ptrs = new Map(); let pinch0 = 0;
+const el = renderer.domElement;
+function zoomBy(f) {
+  if (mode === 'chase') look.dist = THREE.MathUtils.clamp(look.dist * f, 40, 1200);
+  else { camera.fov = THREE.MathUtils.clamp(camera.fov * f, 15, 85); camera.updateProjectionMatrix(); }
+}
+const pinchLen = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+el.addEventListener('pointerdown', (e) => {
+  if (mode === 'overview' || renderer.xr.isPresenting) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.setPointerCapture(e.pointerId);
+  if (ptrs.size === 2) pinch0 = pinchLen();
+});
+el.addEventListener('pointermove', (e) => {
+  const p = ptrs.get(e.pointerId); if (!p || mode === 'overview') return;
+  if (ptrs.size === 1) {
+    const k = mode === 'chase' ? 0.006 : 0.004 * camera.fov / 60;
+    look.yaw -= (e.clientX - p.x) * k;
+    look.pitch = THREE.MathUtils.clamp(look.pitch - (e.clientY - p.y) * k * (mode === 'chase' ? -1 : 1), mode === 'chase' ? -0.45 : -1.4, mode === 'chase' ? 1.1 : 1.4);
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2) { const d = pinchLen(); if (pinch0 > 0 && d > 0) zoomBy(pinch0 / d); pinch0 = d; }
+});
+const up = (e) => { ptrs.delete(e.pointerId); pinch0 = ptrs.size === 2 ? pinchLen() : 0; };
+const syncHelper = () => { camera.getWorldPosition(helperCam.position); camera.getWorldQuaternion(helperCam.quaternion); };
+el.addEventListener('pointerup', (e) => {
+  if (renderer.xr.isPresenting) return;
+  const rc = el.getBoundingClientRect();
+  if (e.clientX < rc.left + el.offsetWidth - 128 || e.clientY < rc.top + el.offsetHeight - 128) return;
+  if (mode !== 'overview') {                     // clicked an axis ball in a follow view: switch to the overall view first
+    syncHelper();
+    if (!viewHelper.handleClick(e)) return;
+    viewHelper.animating = false;
+    applyMode('overview'); syncHelper();
+  }
+  viewHelper.handleClick(e);
+});
+el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+el.addEventListener('wheel', (e) => { if (mode === 'overview' || renderer.xr.isPresenting) return; e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+el.style.touchAction = 'none';
+document.querySelectorAll('#ui button[data-mode]').forEach((b) => b.addEventListener('click', () => applyMode(b.dataset.mode)));
+renderer.xr.addEventListener('sessionstart', () => applyMode(mode === 'overview' ? 'tower' : mode));
+renderer.xr.addEventListener('sessionend', () => applyMode(mode));
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i);
+  c.addEventListener('selectstart', () => applyMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]));
+  c.addEventListener('squeezestart', () => setDrive(!drive.on));
+  rig.add(c);
+}
+
+// ---------------- steering by hand ----------------
+const drive = { on: false, pos: new THREE.Vector3(), yaw: 0, yawRate: 0, vy: 0, pitch: 0, trail: [], acc: 0 };
+const keys = {}, pad = { left: 0, right: 0, up: 0, down: 0, fast: 0 };
+addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (drive.on && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'Space' && drive.on && shakeT < 0) shakeT = 0;
+});
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+document.querySelectorAll('#pad button').forEach((b) => {
+  const k = b.dataset.k;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); pad[k] = 1; b.setPointerCapture(e.pointerId); });
+  const off = () => { pad[k] = 0; };
+  b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
+});
+function towerReq(q) { return Math.hypot(q.x, q.z) < TEXT_HALF + 30 ? 345 - TEXT_BOTTOM : 0; }
+function floorAt(q) { return Math.max(hAt(q.x, q.z) + CLEAR_V, hTextAt(q.x, q.z) - TEXT_BOTTOM + 15, towerReq(q)); }
+function setDrive(on) {
+  drive.on = on;
+  document.getElementById('driveBtn').classList.toggle('on', on);
+  document.getElementById('driveBtn').textContent = on ? '自動飛行に戻す' : '自分で操縦する';
+  document.getElementById('driveHelp').hidden = !on;
+  document.getElementById('pad').hidden = !on || !matchMedia('(pointer: coarse)').matches;
+  document.getElementById('hint').hidden = on;
+  if (on) {
+    const r = sample(s); drive.pos.copy(r.pos); drive.yaw = r.yaw; drive.yawRate = 0; drive.vy = 0; drive.acc = 0;
+    drive.trail = [];                              // seed the trail with the stretch of path behind, so the sleigh carries on smoothly
+    for (let d = GAP + 20; d >= 0; d -= 2) { const q = sample(s - d); drive.trail.push({ p: q.pos.clone(), yaw: q.yaw, pitch: q.pitch }); }
+    if (mode === 'overview' || mode === 'tower') applyMode('chase');
+  } else {
+    let best = 0, bd = 1e18;                       // rejoin the automatic course at its nearest point
+    for (let i = 0; i < path.m; i++) { const d = path.P[i].distanceToSquared(drive.pos); if (d < bd) { bd = d; best = i; } }
+    s = best * path.ds;
+  }
+}
+document.getElementById('driveBtn').addEventListener('click', () => setDrive(!drive.on));
+function trailAt(back) {                           // point "back" metres behind the reindeer along its trail
+  const T = drive.trail; let d = back, i = T.length - 1;
+  const head = { p: drive.pos, yaw: drive.yaw, pitch: drive.pitch };
+  let a = head, b = T[i];
+  while (b) {
+    const L = a.p.distanceTo(b.p);
+    if (L >= d && L > 0) { const t = d / L; return { pos: a.p.clone().lerp(b.p, t), yaw: lerpAng(a.yaw, b.yaw, t), pitch: a.pitch + (b.pitch - a.pitch) * t }; }
+    d -= L; a = b; b = T[--i];
+  }
+  return { pos: a.p.clone(), yaw: a.yaw, pitch: a.pitch };
+}
+function xrStick() {
+  const out = { x: 0, y: 0 }, ses = renderer.xr.getSession(); if (!ses) return out;
+  for (const src of ses.inputSources) {
+    const ax = src.gamepad && src.gamepad.axes; if (!ax || ax.length < 4) continue;
+    if (Math.abs(ax[2]) > Math.abs(out.x)) out.x = ax[2];
+    if (Math.abs(ax[3]) > Math.abs(out.y)) out.y = ax[3];
+  }
+  return out;
+}
+let prevSleighYaw = 0;
+
+// ---------------- animation ----------------
+let s = 0, phase = 0, boost = 1, speed = BASE_SPEED;
+let shakeT = -1, nextShake = 4 + Math.random() * 4;
+document.getElementById('shakeBtn').addEventListener('click', () => { if (shakeT < 0) shakeT = 0; });
+const SHAKE_LEN = 1.5;
+const camYaw = { v: 0 }, chasePos = new THREE.Vector3();
+let roll = 0, rollS = 0, first = true;
+const clock = new THREE.Clock();
+const W = new THREE.Vector3(), W2 = new THREE.Vector3();
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05), time = clock.elapsedTime;
+  // rein shake schedule
+  if (shakeT < 0) { nextShake -= dt; if (nextShake <= 0) { shakeT = 0; } }
+  let shakeEnv = 0;
+  if (shakeT >= 0) {
+    shakeT += dt; shakeEnv = Math.sin(Math.PI * Math.min(shakeT / SHAKE_LEN, 1));
+    boost = Math.max(boost, 1 + 0.45 * Math.min(shakeT / 0.4, 1));
+    if (shakeT > SHAKE_LEN) { shakeT = -1; nextShake = 5 + Math.random() * 5; }
+  }
+  boost += (1 - boost) * dt * 0.35;
+  let rr, ss;
+  if (!drive.on) {
+    // speed: faster downhill, slower uphill
+    const a = sample(s);
+    const target = BASE_SPEED * boost * (1 + 0.9 * Math.sin(a.pitch));
+    speed += (Math.max(28, target) - speed) * Math.min(1, dt * 1.5);
+    s += speed * dt;
+    rr = sample(s); ss = sample(s - GAP);
+  } else {
+    const st = xrStick();
+    const turnIn = THREE.MathUtils.clamp((keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0) + pad.left - pad.right - st.x, -1, 1);
+    const upIn = THREE.MathUtils.clamp((keys.ArrowUp || keys.KeyW ? 1 : 0) - (keys.ArrowDown || keys.KeyS ? 1 : 0) + pad.up - pad.down - st.y, -1, 1);
+    const fast = keys.ShiftLeft || keys.ShiftRight || pad.fast;
+    // keep inside the city: steer back towards the middle near the edges
+    const cx = (AREA.x0 + AREA.x1) / 2, cz = (AREA.z0 + AREA.z1) / 2;
+    const out = Math.max(AREA.x0 - drive.pos.x, drive.pos.x - AREA.x1, AREA.z0 - drive.pos.z, drive.pos.z - AREA.z1);
+    let yawTarget = turnIn * 0.75;
+    if (out > -60) { const want = Math.atan2(cx - drive.pos.x, cz - drive.pos.z); yawTarget = THREE.MathUtils.clamp(Math.atan2(Math.sin(want - drive.yaw), Math.cos(want - drive.yaw)) * 2, -0.9, 0.9); }
+    drive.yawRate += (yawTarget - drive.yawRate) * Math.min(1, dt * 3);
+    drive.yaw += drive.yawRate * dt;
+    // look ahead for buildings and climb early; never go below the hard floor
+    const dir = W.set(Math.sin(drive.yaw), 0, Math.cos(drive.yaw));
+    let need = 0;
+    for (let d = 0; d <= 240; d += 12) need = Math.max(need, floorAt(W2.copy(drive.pos).addScaledVector(dir, d)) - 0.55 * d);
+    const blocked = need - drive.pos.y;
+    speed += (Math.max(20, BASE_SPEED * boost * (fast ? 1.7 : 1) * (blocked > 40 ? 0.6 : 1)) - speed) * Math.min(1, dt * 1.5);
+    drive.vy += (upIn * 30 - drive.vy) * Math.min(1, dt * 2.5);
+    drive.pos.addScaledVector(dir, speed * dt);
+    drive.pos.y += drive.vy * dt;
+    if (drive.pos.y < need) { drive.pos.y = Math.min(need, drive.pos.y + 70 * dt); if (drive.vy < 0) drive.vy = 0; }
+    drive.pos.y = Math.max(drive.pos.y, hTightAt(drive.pos.x, drive.pos.z) + 8, 25);
+    drive.pos.y = Math.min(drive.pos.y, 650);
+    drive.pitch = THREE.MathUtils.clamp(-Math.atan2(drive.vy, speed), -0.6, 0.6);
+    drive.acc += speed * dt;
+    if (drive.acc >= 2) { drive.acc = 0; drive.trail.push({ p: drive.pos.clone(), yaw: drive.yaw, pitch: drive.pitch }); if (drive.trail.length > 400) drive.trail.shift(); }
+    rr = { pos: drive.pos.clone(), yaw: drive.yaw, pitch: drive.pitch, turn: drive.yawRate / Math.max(speed, 1) };
+    ss = trailAt(GAP);
+    let dy = Math.atan2(Math.sin(ss.yaw - prevSleighYaw), Math.cos(ss.yaw - prevSleighYaw));
+    ss.turn = dt > 0 ? dy / Math.max(speed * dt, 0.01) : 0;
+  }
+  prevSleighYaw = (ss && ss.yaw) || 0;
+  phase += dt * 2 * Math.PI * (1.5 + 0.5 * (boost - 1) + speed / 70);
+  const sp = Math.sin(phase);
+
+  // reindeer
+  const rollTarget = THREE.MathUtils.clamp(-Math.atan(speed * speed * rr.turn / 9.8) * 0.9, -0.65, 0.65);
+  roll += (rollTarget - roll) * Math.min(1, dt * 3);
+  reindeer.position.copy(rr.pos).add(W.set(0, RP.y * S + 0.25 * S * Math.sin(phase - 0.6), 0));
+  reindeer.rotation.set(rr.pitch + 0.10 * sp, rr.yaw, roll * 0.8, 'YXZ');
+  for (const L of legs) L.pv.rotation.x = (L.front ? 0.62 : 0.55) * Math.sin(phase + L.phase);
+  head.rotation.x = 0.16 * Math.sin(phase + 1.2) - 0.05;
+  tail.rotation.x = 0.35 * Math.sin(2 * phase);
+
+  // sleigh trails behind on the same path (swings wide in the turns)
+  const rollSTarget = THREE.MathUtils.clamp(-Math.atan(speed * speed * ss.turn / 9.8) * 1.1, -0.75, 0.75);
+  rollS += (rollSTarget - rollS) * Math.min(1, dt * 2.2);
+  sleigh.position.copy(ss.pos).add(W.set(0, 0.12 * S * Math.sin(phase - 2.0), 0));
+  sleigh.rotation.set(ss.pitch + 0.03 * Math.sin(phase - 1.5), ss.yaw, rollS + 0.05 * Math.sin(phase * 0.5), 'YXZ');
+
+  // man: hands follow the stride, and now and then snap the reins
+  const flick = shakeEnv * (0.25 + 0.75 * Math.abs(Math.sin(2 * Math.PI * 2.6 * shakeT)));
+  armL.rotation.x = -0.55 * flick + 0.03 * sp;
+  armR.rotation.x = -0.55 * flick + 0.03 * Math.sin(phase + 0.4);
+  reindeer.updateMatrixWorld(); sleigh.updateMatrixWorld();
+  updateRein(reins[0], reindeer.localToWorld(W.copy(harnL)), armL.localToWorld(W2.copy(handL)), shakeEnv, time);
+  updateRein(reins[1], reindeer.localToWorld(W.copy(harnR)), armR.localToWorld(W2.copy(handR)), shakeEnv, time);
+
+  // the text rides above the man's head, upright, turning to face the viewer
+  {
+    const base = sleigh.localToWorld(W.copy(HEAD).sub(SP));
+    const h = textGeo.boundingBox.max.y * merry.scale.y;
+    merry.position.copy(base).add(W2.set(0, TEXT_GAP + h + 0.08 * S * Math.sin(time * 1.3), 0));
+    camera.getWorldPosition(W2);
+    const want = Math.atan2(W2.x - merry.position.x, W2.z - merry.position.z);
+    merryYaw = lerpAng(merryYaw, want, 1 - Math.exp(-4 * dt));
+    merry.rotation.set(0, merryYaw, 0.04 * Math.sin(time * 1.1));
+  }
+
+  // viewer
+  const xr = renderer.xr.isPresenting;
+  if (mode === 'chase') {
+    if (first) camYaw.v = ss.yaw + Math.PI;
+    camYaw.v = lerpAng(camYaw.v, ss.yaw + Math.PI, 1 - Math.exp(-2.0 * dt));
+    const tgt = W2.copy(sleigh.position).add(W.set(0, 1.3 * S, 0));
+    if (xr) {
+      const fwd = W.set(Math.sin(ss.yaw), 0, Math.cos(ss.yaw));
+      const want = chasePos.copy(sleigh.position).addScaledVector(fwd, -look.dist).add(new THREE.Vector3(0, look.dist * 0.34, 0));
+      rig.position.copy(want); rig.rotation.set(0, camYaw.v + look.yaw, 0);
+    } else {
+      const h = camYaw.v + Math.PI + look.yaw, e = 0.33 + look.pitch;
+      rig.position.set(tgt.x - Math.sin(h) * Math.cos(e) * look.dist, tgt.y + Math.sin(e) * look.dist, tgt.z - Math.cos(h) * Math.cos(e) * look.dist);
+      rig.rotation.set(0, 0, 0); camera.position.set(0, 0, 0); camera.lookAt(tgt);
+    }
+  } else if (mode === 'ride') {
+    rig.scale.setScalar(S);
+    rig.position.copy(sleigh.localToWorld(W.set(-0.3, 0.84, -2.75).sub(SP)));
+    camYaw.v = lerpAng(camYaw.v, ss.yaw + Math.PI, 1 - Math.exp(-6 * dt));
+    rig.rotation.set(0, camYaw.v, 0);
+    if (!xr) { camera.position.set(0, 1.6, 0); camera.rotation.set(-0.10 + look.pitch, look.yaw, 0, 'YXZ'); }
+  } else if (mode === 'tower') {
+    if (!xr) { camera.position.set(0, 1.6, 0); camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ'); }
+  } else if (mode === 'overview' && !xr) {
+    if (viewHelper.animating) {
+      viewHelper.update(dt); controls.enabled = false;
+      camera.position.copy(helperCam.position); camera.quaternion.copy(helperCam.quaternion);
+    } else { controls.enabled = true; controls.update(); }
+  }
+  first = false;
+
+  // snow around the viewer
+  camera.getWorldPosition(W);
+  for (let i = 0; i < FLAKES; i++) {
+    snowPos[3 * i + 1] -= snowVel[i] * dt; snowPos[3 * i] += Math.sin(time * 0.7 + i) * 0.3 * dt;
+    if (snowPos[3 * i + 1] < -BOX / 2) snowPos[3 * i + 1] += BOX;
+  }
+  snow.position.copy(W); snowGeo.attributes.position.needsUpdate = true;
+
+  if (xr) { renderer.autoClear = true; renderer.render(scene, camera); }
+  else {
+    if (!viewHelper.animating) syncHelper();
+    renderer.autoClear = false; renderer.clear();
+    renderer.render(scene, camera);
+    viewHelper.render(renderer);
+  }
+});
+applyMode('overview');
+document.getElementById('loading').remove();
+console.log('flight path', Math.round(path.L), 'm, highest point', Math.round(path.maxEnv), 'm');
+</script>
+</body>
+</html>
